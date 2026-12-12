@@ -64,14 +64,14 @@ class RolloutCorrectionConfig(BaseConfig):
         rollout_rs (Optional[str]): Rejection sampling aggregation modes.
             Accepts a comma-delimited list (duplicates removed) of canonical options implemented in
             ``rollout_corr_helper``:
-            - "token_k1": Token-level rejection with ``-log r`` (ratio thresholds supplied via
+            - "token_k1": Token-level rejection with ``log r`` (ratio thresholds supplied via
               ``rollout_rs_threshold`` as ``lower_upper``)
             - "token_k2": Token-level rejection with ``0.5 * (log r)^2`` (upper bound only)
             - "token_k3": Token-level rejection with ``exp(log r) - 1 - log r`` (upper bound only)
-            - "seq_sum_k1": Sequence sum of ``-log r`` (ratio bounds)
+            - "seq_sum_k1": Sequence sum of ``log r`` (ratio bounds)
             - "seq_sum_k2": Sequence sum of rejection with ``0.5 * (log r)^2`` (upper bound only)
             - "seq_sum_k3": Sequence sum of rejection with ``exp(log r) - 1 - log r`` (upper bound only)
-            - "seq_mean_k1": Sequence mean of ``-log r`` (ratio bounds)
+            - "seq_mean_k1": Sequence mean of ``log r`` (ratio bounds)
             - "seq_mean_k2": Sequence mean of rejection with ``0.5 * (log r)^2`` (upper bound only)
             - "seq_mean_k3": Sequence mean of rejection with ``exp(log r) - 1 - log r`` (upper bound only)
             - "seq_max_k2": Sequence max of rejection with ``0.5 * (log r)^2`` (upper bound only)

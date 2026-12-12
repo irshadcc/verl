@@ -209,8 +209,12 @@ def compute_rollout_rejection_mask(
     Multiple rejection criteria can be supplied via a comma separated `rollout_rs` string.
     All requested options must pass for a token/sequence to remain valid.
 
-    Supported KL divergence-based modes (ideal = 0.0 unless noted):
-    - "token_k{1,2,3}": Token-level divergences.
+    Supported modes (ideal = 0.0 for every statistic):
+    - "*_k1": Signed log ratio ``log r`` with ``r = pi_train / pi_rollout``, bounded by
+      ``[log L, log U]`` from ratio bounds ``L_U``, so ``r`` is kept in ``[L, U]``.
+      ``fraction_high`` counts ``r > U`` and ``fraction_low`` counts ``r < L``.
+    - "*_k2", "*_k3": KL divergence estimators, upper bound only.
+    - "token_k{1,2,3}": Token-level statistics.
     - "seq_sum_k{1,2,3}": Sum of token divergences per sequence.
     - "seq_mean_k{1,2,3}": Mean of token divergences per sequence.
     - "seq_max_k{2,3}": Maximum token divergence per sequence.
@@ -262,7 +266,7 @@ def compute_rollout_rejection_mask(
     threshold_specs = _parse_rollout_rs_thresholds(normalized_options, rollout_rs_threshold)
 
     log_ratio_safe: torch.Tensor = torch.clamp(log_ratio, min=-SAFETY_BOUND, max=SAFETY_BOUND)
-    token_k1: torch.Tensor = -log_ratio_safe
+    token_k1: torch.Tensor = log_ratio_safe
     token_k2: torch.Tensor = 0.5 * log_ratio_safe**2
     token_k3: torch.Tensor = torch.exp(log_ratio_safe) - 1.0 - log_ratio_safe
 

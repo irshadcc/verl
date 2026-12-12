@@ -2,7 +2,7 @@
 
 **Author:** [Yingru Li](https://richardli.xyz/)
 
-Last updated: 12/08/2026.
+Last updated: 12/12/2026.
 
 ---
 
@@ -276,17 +276,20 @@ Apply batch normalization to IS weights. Default: `False`
 
 Rejection sampling aggregation modes. Supply a comma-separated string (spaces optional) using the canonical options implemented in `rollout_corr_helper`:
 
-- `token_k1`: Token-level rejection with `-log r` bounds (ratio thresholds supplied as `lower_upper`). Example: `"0.6_1.4"`
+- `token_k1`: Token-level rejection with `log r` bounds (ratio thresholds supplied as `lower_upper`). Example: `"0.6_1.4"`
 - `token_k2`: Token-level rejection with `0.5 * (log r)^2` (upper bound only)
 - `token_k3`: Token-level rejection with `exp(log r) - 1 - log r` (upper bound only)
-- `seq_sum_k1`: Sequence-level rejection with sum of `-log r` (ratio bounds)
+- `seq_sum_k1`: Sequence-level rejection with sum of `log r` (ratio bounds)
 - `seq_sum_k2`: Sequence-level rejection with sum of `0.5 * (log r)^2` (upper bound only)
 - `seq_sum_k3`: Sequence-level rejection with sum of `exp(log r) - 1 - log r` (upper bound only)
-- `seq_mean_k1`: Sequence-level rejection with mean of `-log r` (ratio bounds)
+- `seq_mean_k1`: Sequence-level rejection with mean of `log r` (ratio bounds)
 - `seq_mean_k2`: Sequence-level rejection with mean of `0.5 * (log r)^2` (upper bound only)
 - `seq_mean_k3`: Sequence-level rejection with mean of `exp(log r) - 1 - log r` (upper bound only)
 - `seq_max_k2`: Sequence-level rejection with max of `0.5 * (log r)^2` (upper bound only)
 - `seq_max_k3`: Sequence-level rejection with max of `exp(log r) - 1 - log r` (upper bound only)
+
+For the `*_k1` options the statistic is the signed log ratio `log r` with `r = π_train / π_rollout`, so `"L_U"` keeps `r ∈ [L, U]`; `rollout_rs_*_k1_fraction_high` counts `r > U` and `rollout_rs_*_k1_fraction_low` counts `r < L`.
+Before 12/12/2026 the statistic was `-log r`: asymmetric bounds kept `r ∈ [1/U, 1/L]`, the logged `*_k1` mean/min/max had the opposite sign, and `fraction_high`/`fraction_low` were swapped. Reciprocal bounds (e.g. `"0.5_2.0"`) gave the same mask.
 
 ### `rollout_rs_threshold` (str, float, or null)
 

@@ -338,3 +338,38 @@ def test_empty_rows_do_not_change_training_offpolicy_metrics(seed):
     _assert_metrics_match(
         compute_rollout_corr_metrics_from_logprobs(*padded), compute_rollout_corr_metrics_from_logprobs(*batch)
     )
+
+
+@pytest.mark.parametrize("mode", ["token_k1", "seq_sum_k1", "seq_mean_k1"])
+def test_k1_asymmetric_bounds_unchanged_by_empty_rows(mode):
+    """Empty rows leave the ``*k1`` mask and metrics unchanged under asymmetric ``[L, U]`` ratio bounds.
+
+    The bound semantics themselves are covered in ``test_rollout_corr.py``.
+    """
+    target_ratios = torch.tensor([[0.2, 0.2], [1.0, 1.0], [5.0, 5.0]])
+    token_ratios = torch.sqrt(target_ratios) if mode == "seq_sum_k1" else target_ratios
+    rollout_log_prob = torch.full((3, 2), -2.0)
+    old_log_prob = rollout_log_prob + torch.log(token_ratios)
+    response_mask = torch.ones((3, 2))
+
+    base_mask, base_metrics = compute_rollout_rejection_mask(
+        log_ratio=old_log_prob - rollout_log_prob,
+        response_mask=response_mask,
+        rollout_rs=mode,
+        rollout_rs_threshold="0.1_1.2",
+    )
+
+    padded_old, padded_rollout, padded_mask = _add_empty_rows(0, 3, old_log_prob, rollout_log_prob, response_mask)
+    padded_out_mask, padded_metrics = compute_rollout_rejection_mask(
+        log_ratio=padded_old - padded_rollout,
+        response_mask=padded_mask,
+        rollout_rs=mode,
+        rollout_rs_threshold="0.1_1.2",
+    )
+
+    # _add_empty_rows shuffles rows: restore the original order of the valid rows (distinct ratios) before comparing.
+    valid_rows = padded_mask.sum(dim=-1) > 0
+    order = (padded_old - padded_rollout)[valid_rows].sum(dim=-1).argsort()
+    assert torch.equal(padded_out_mask[valid_rows][order], base_mask)
+    assert not padded_out_mask[~valid_rows].any()
+    _assert_metrics_match(padded_metrics, base_metrics)

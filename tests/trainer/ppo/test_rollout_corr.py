@@ -36,6 +36,7 @@ from verl.trainer.ppo.rollout_corr_helper import (
     compute_is_metrics,
     compute_offpolicy_metrics,
     compute_rollout_correction_and_rejection_mask,
+    compute_rollout_rejection_mask,
 )
 from verl.utils.distributed.device import get_device_name, is_device_available
 
@@ -477,6 +478,50 @@ def test_seq_fraction_high_uses_raw_weights():
     )
 
     assert metrics["rollout_is_seq_fraction_high"] == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("mode", ["token_k1", "seq_sum_k1", "seq_mean_k1"])
+def test_k1_rejection_asymmetric_bounds_and_tail_fractions(mode):
+    """Asymmetric *k1 bounds [L, U] must filter r in [L, U] (not [1/U, 1/L]) and report high/low tails accurately."""
+    device = get_device_name() if is_device_available() else "cpu"
+
+    # Use two tokens per sequence so sequence-sum and sequence-mean aggregations are both exercised:
+    # - For token_k1 and seq_mean_k1, per-token / geometric-mean ratios are [0.2, 1.0, 5.0].
+    # - For seq_sum_k1, per-token sqrt ratios yield sequence product ratios [0.2, 1.0, 5.0].
+    target_ratios = torch.tensor([[0.2, 0.2], [1.0, 1.0], [5.0, 5.0]], device=device)
+    token_ratios = torch.sqrt(target_ratios) if mode == "seq_sum_k1" else target_ratios
+
+    rollout_log_prob = torch.full((3, 2), -2.0, device=device)
+    old_log_prob = rollout_log_prob + torch.log(token_ratios)
+    response_mask = torch.ones((3, 2), device=device)
+
+    modified_mask, metrics = compute_rollout_rejection_mask(
+        log_ratio=old_log_prob - rollout_log_prob,
+        response_mask=response_mask,
+        rollout_rs=mode,
+        rollout_rs_threshold="0.1_1.2",
+    )
+
+    # 0.2 and 1.0 lie inside [0.1, 1.2] (keep); 5.0 exceeds 1.2 (reject).
+    expected_mask = torch.tensor([[1.0, 1.0], [1.0, 1.0], [0.0, 0.0]], device=device)
+    assert torch.equal(modified_mask, expected_mask)
+    assert metrics[f"rollout_rs_{mode}_fraction_high"] == pytest.approx(1.0 / 3.0)
+    assert metrics[f"rollout_rs_{mode}_fraction_low"] == pytest.approx(0.0)
+    assert metrics[f"rollout_rs_{mode}_seq_fraction_high"] == pytest.approx(1.0 / 3.0)
+    assert metrics[f"rollout_rs_{mode}_seq_fraction_low"] == pytest.approx(0.0)
+
+    # Also verify symmetric bounds "0.5_2.0" distinguish high (>2.0) vs low (<0.5) tails (unequal counts).
+    sym_mask, sym_metrics = compute_rollout_rejection_mask(
+        log_ratio=(old_log_prob - rollout_log_prob)[1:],  # ratios [1.0, 5.0]: 0 low, 1 high out of 2
+        response_mask=response_mask[1:],
+        rollout_rs=mode,
+        rollout_rs_threshold="0.5_2.0",
+    )
+    assert torch.equal(sym_mask, torch.tensor([[1.0, 1.0], [0.0, 0.0]], device=device))
+    assert sym_metrics[f"rollout_rs_{mode}_fraction_high"] == pytest.approx(0.5)
+    assert sym_metrics[f"rollout_rs_{mode}_fraction_low"] == pytest.approx(0.0)
+    assert sym_metrics[f"rollout_rs_{mode}_seq_fraction_high"] == pytest.approx(0.5)
+    assert sym_metrics[f"rollout_rs_{mode}_seq_fraction_low"] == pytest.approx(0.0)
 
 
 if __name__ == "__main__":
